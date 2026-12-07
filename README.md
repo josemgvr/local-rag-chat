@@ -2,16 +2,20 @@
 
 **Busca respuestas en tus propias notas sin tener que recordar en qué archivo las escribiste.** Escribe una pregunta y el asistente busca los fragmentos relevantes de tu bóveda Markdown para responder en tiempo real. La configuración por defecto mantiene el índice y el modelo en tu equipo.
 
-[Ver la demo en 18 segundos](screenshots/demo-rag.mp4) · [Probarlo en local](#pruébalo-en-local) · [Ver cómo funciona](#cómo-funciona)
+[Ver la demo en 18 segundos](#así-se-ve) · [Probarlo en local](#pruébalo-en-local) · [Ver cómo funciona](#cómo-funciona)
 
 ## Así se ve
 
 En la demo, el asistente consulta el protocolo del proyecto ficticio **Lumbre** y recupera un dato que está escrito en la bóveda: tras diez minutos sin métricas, la incidencia se registra con el código **`LUM-42`**.
 
-![Consulta a la bóveda de demostración: el chat devuelve las condiciones de apertura y el código LUM-42](screenshots/consulta-boveda-demo.png)
+![Demostración animada: una consulta a Lumbre, la respuesta en streaming y las métricas de Ollama](screenshots/demo-rag.gif)
+
+[Descargar la demo en MP4](screenshots/demo-rag.mp4)
 
 <details>
-<summary>Ver una respuesta con código Python resaltado</summary>
+<summary>Ver las capturas del chat y del código Python resaltado</summary>
+
+![Consulta a la bóveda de demostración: el chat devuelve las condiciones de apertura y el código LUM-42](screenshots/consulta-boveda-demo.png)
 
 ![Respuesta sobre asyncio.gather con un ejemplo de código Python y métricas de Ollama](screenshots/respuesta-con-codigo.png)
 
