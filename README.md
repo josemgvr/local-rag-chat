@@ -1,80 +1,36 @@
-# RAG Local — Bóveda de Obsidian
+# RAG Local · Chat con tus notas de Obsidian
 
-Asistente local para preguntar a tus notas de Obsidian. El backend indexa los `.md` en ChromaDB, recupera los fragmentos relevantes y genera la respuesta con `lfm3:1.7b` vía Ollama en streaming, con memoria conversacional; el frontend React muestra Markdown, código resaltado y telemetría real de tokens por segundo.
+**Busca respuestas en tus propias notas sin tener que recordar en qué archivo las escribiste.** Escribe una pregunta y el asistente busca los fragmentos relevantes de tu bóveda Markdown para responder en tiempo real. La configuración por defecto mantiene el índice y el modelo en tu equipo.
 
-## Arquitectura
+[Ver la demo en 18 segundos](screenshots/demo-rag.mp4) · [Probarlo en local](#pruébalo-en-local) · [Ver cómo funciona](#cómo-funciona)
 
-```mermaid
-flowchart LR
-    Vault[(Bóveda .md)] --> Parser[Parser + chunking]
-    Parser --> Chroma[(ChromaDB)]
-    Query[Pregunta] --> Retrieval[Top-k semántico]
-    Chroma --> Retrieval
-    Retrieval --> Prompt[Prompt aumentado]
-    Prompt --> Ollama[Ollama · lfm3:1.7b]
-    Ollama -->|"stream + métricas"| UI[React + Vite]
-```
+## Así se ve
 
-- **Indexación incremental:** cada nota se hashea; solo se reprocesan las nuevas o modificadas. Las notas borradas se eliminan del índice.
-- **Parsing:** frontmatter YAML, tags inline, wikilinks normalizados y splitting por encabezados Markdown y tamaño de chunk.
-- **Recuperación:** búsqueda semántica con `nomic-embed-text`, `top_k` configurable.
-- **Generación:** el prompt incluye origen, tema y tags de cada fragmento; la respuesta se transmite por chunks y termina con un bloque de métricas de Ollama.
-- **Memoria:** el frontend reenvía los turnos previos y el backend los recorta según el presupuesto de contexto.
+En la demo, el asistente consulta el protocolo del proyecto ficticio **Lumbre** y recupera un dato que está escrito en la bóveda: tras diez minutos sin métricas, la incidencia se registra con el código **`LUM-42`**.
 
-### ¿Cuándo se hace el embedding?
+![Consulta a la bóveda de demostración: el chat devuelve las condiciones de apertura y el código LUM-42](screenshots/consulta-boveda-demo.png)
 
-El embedding se ejecuta en **tres momentos concretos**; no se hace durante la generación de la respuesta:
+<details>
+<summary>Ver una respuesta con código Python resaltado</summary>
 
-| Momento | Qué se embebe | Cuándo |
-| :--- | :--- | :--- |
-| **Arranque del backend** | Notas nuevas o modificadas de la bóveda | `lifespan` llama a `sync_vault()` antes de aceptar peticiones ([app/main.py](app/main.py#L13-L20)) |
-| **`POST /vault/sync`** | Notas nuevas o modificadas | Tarea en segundo plano; el endpoint responde `{"status":"syncing"}` de inmediato ([app/main.py](app/main.py#L80-L84)) |
-| **Cada `POST /chat`** | Solo la **pregunta** del usuario | `similarity_search` embebe la query para recuperar los fragmentos más cercanos ([app/rag/vectorstore.py](app/rag/vectorstore.py#L101-L104)) |
+![Respuesta sobre asyncio.gather con un ejemplo de código Python y métricas de Ollama](screenshots/respuesta-con-codigo.png)
 
-Detalles del proceso:
+</details>
 
-- En `sync_vault()` se compara el SHA-256 de cada `.md` con `data/file_hashes.json`; si la nota no cambió, **no se vuelve a embeber** ([app/rag/vectorstore.py](app/rag/vectorstore.py#L52-L99)).
-- La primera indexación embebe todos los chunks; después solo las notas nuevas o modificadas. Las notas borradas se eliminan de Chroma.
-- Antes de embeber, cada nota se trocea por encabezados Markdown y en chunks de 750 caracteres con 100 de solape ([app/rag/parser.py](app/rag/parser.py#L78-L110)).
-- El modelo de embeddings es `nomic-embed-text` y los vectores se persisten en `data/chromadb`.
-- La respuesta del LLM no se embebe ni se generan embeddings por token.
-- Ollama debe estar activo al arrancar para indexar. Si no lo está, el backend arranca con una advertencia y la bóveda queda sin indexar hasta el siguiente `/vault/sync`.
+## Qué hace
 
-## Estructura
+- **Encuentra información por su significado.** Puedes formular la pregunta con tus propias palabras aunque la nota use otras.
+- **Mantiene el hilo.** Puedes hacer una pregunta de seguimiento sin volver a explicar el contexto. Al recargar la página se pierde la conversación.
+- **Actualiza solo lo necesario.** Las notas nuevas o modificadas se vuelven a indexar; las eliminadas salen del índice.
+- **Muestra la respuesta conforme se genera.** El chat renderiza Markdown y código resaltado y, al terminar, muestra el tiempo de generación y los tokens por segundo que reporta Ollama.
 
-```plaintext
-RAG/
-├── app/
-│   ├── main.py                  # FastAPI: /health, /chat, /vault/sync
-│   ├── config.py                # Settings desde .env
-│   ├── llm/client.py            # Streaming de Ollama + telemetría
-│   └── rag/
-│       ├── parser.py            # Frontmatter, tags, wikilinks, chunking
-│       └── vectorstore.py       # Chroma + sincronización incremental
-├── frontend/                    # React 19 + Vite + Tailwind 4
-├── vault-demo/                  # Notas Markdown de ejemplo incluidas en Git
-├── vault/                       # Bóveda privada por defecto (ignorada por Git)
-├── data/                        # ChromaDB y hashes (ignorado por git)
-├── .env.example                 # Configuración de la demo
-├── run.py                       # Arranca backend + frontend juntos
-├── test_e2e.py                  # Prueba directa del pipeline RAG
-└── requirements.txt
-```
+**Stack:** Python · FastAPI · ChromaDB · Ollama · React · TypeScript · Vite · Tailwind CSS.
 
-## Requisitos
+## Pruébalo en local
 
-- **Python 3.10+**
-- **Node.js 20+** y npm
-- **Ollama** en ejecución con los modelos:
+Necesitas **Python 3.10+**, **Node.js 24 LTS** con npm y **Ollama**. El repositorio incluye tres notas de ejemplo en [`vault-demo/`](vault-demo/), así que puedes probarlo sin instalar Obsidian ni usar tus propias notas.
 
-```powershell
-ollama pull lfm3:1.7b
-ollama pull nomic-embed-text
-```
-
-- Una carpeta con archivos `.md`. Puedes usar `vault-demo/` o tu propia bóveda. No necesitas instalar Obsidian para probar el RAG.
-
-## Instalación
+### 1. Instala las dependencias y descarga los modelos
 
 ```powershell
 # Desde la raíz del repositorio
@@ -82,18 +38,13 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 
-cd frontend
-npm install
-cd ..
+ollama pull lfm3:1.7b
+ollama pull nomic-embed-text
 ```
 
 En macOS/Linux, el venv se activa con `source .venv/bin/activate`.
 
-## Elegir qué notas indexar
-
-El entorno virtual (`.venv`) contiene las dependencias de Python. La carpeta de notas se elige con `OBSIDIAN_VAULT_PATH` en un archivo `.env` en la raíz del repositorio. Ese archivo es local y Git lo ignora. Si no defines la variable, el backend usa `./vault` y crea la carpeta vacía si no existe.
-
-### Probar con la bóveda de ejemplo
+### 2. Selecciona la bóveda de ejemplo
 
 Si todavía no tienes un `.env`, copia la plantilla desde la raíz:
 
@@ -111,7 +62,9 @@ CHROMA_DIR=./data/demo/chromadb
 HASHES_FILE=./data/demo/file_hashes.json
 ```
 
-Con Ollama activo y los modelos descargados, ejecuta `python run.py` desde la raíz. El backend indexa las notas al arrancar. Abre <http://127.0.0.1:5173> y prueba:
+### 3. Arranca el chat
+
+Con Ollama activo, ejecuta `python run.py` desde la raíz. El lanzador instala las dependencias del frontend si faltan y arranca los dos servicios. El backend indexa las notas al iniciar. Abre <http://127.0.0.1:5173> y prueba:
 
 | Pregunta | Respuesta esperada |
 | :--- | :--- |
@@ -119,9 +72,9 @@ Con Ollama activo y los modelos descargados, ejecuta `python run.py` desde la ra
 | ¿En qué orden devuelve los resultados `asyncio.gather()`? | En el orden de los argumentos. |
 | ¿Qué comando muestra cuánto espacio ocupa Docker? | `docker system df`. |
 
-### Usar tu propia bóveda
+## Usa tu propia bóveda
 
-Indica la ruta de la carpeta que contiene tus `.md`. Puede estar fuera del repositorio; usa comillas si la ruta contiene espacios. Por ejemplo, en Windows:
+Indica la ruta de la carpeta que contiene tus `.md` en el archivo `.env` de la raíz. Puede estar fuera del repositorio; usa comillas si la ruta contiene espacios. Si no defines `OBSIDIAN_VAULT_PATH`, el backend usa `./vault` y crea la carpeta vacía si no existe. Por ejemplo, en Windows:
 
 ```dotenv
 OBSIDIAN_VAULT_PATH="D:/Mis notas/Obsidian"
@@ -133,7 +86,39 @@ Cada bóveda debe tener su propio directorio de ChromaDB y su propio archivo de 
 
 Git ignora `vault/`, `data/` y `.env`; `vault-demo/` y `.env.example` están pensados para compartirse. Si guardas notas privadas en otra carpeta dentro del repositorio, añade esa carpeta a `.gitignore` antes de incluir archivos en Git.
 
-## Arranque
+## Cómo funciona
+
+El patrón **RAG** (*generación aumentada por recuperación*) consiste aquí en buscar primero en las notas y pasar los fragmentos más relevantes al modelo antes de que responda.
+
+```mermaid
+flowchart LR
+    Notes["Notas Markdown"] --> Index["Indexación incremental"]
+    Index --> Chroma["ChromaDB"]
+    Query["Pregunta"] --> Search["Búsqueda semántica"]
+    Chroma --> Search
+    Search --> Ollama["Ollama · lfm3:1.7b"]
+    Ollama -->|"Respuesta y métricas"| UI["Chat React"]
+```
+
+| Componente | Dónde mirar |
+| :--- | :--- |
+| **Notas e índice** | El [parser](app/rag/parser.py) extrae metadatos y divide el Markdown por encabezados. El [índice](app/rag/vectorstore.py) usa SHA-256 para detectar cambios y `nomic-embed-text` para representar notas y consultas. |
+| **API y modelo** | [FastAPI](app/main.py) gestiona la búsqueda y la sincronización. El [cliente de Ollama](app/llm/client.py) prepara el contexto, recorta el historial y transmite la respuesta y sus métricas. |
+| **Interfaz** | [El frontend](frontend/README.md) presenta el chat, permite cancelar la generación y conserva el historial en memoria durante la sesión. |
+
+<details>
+<summary>Detalles de indexación</summary>
+
+- Se calculan embeddings de las notas al arrancar o al llamar a `POST /vault/sync`, únicamente si son nuevas o cambiaron. Si Ollama no está disponible al arrancar, el backend avisa y puedes volver a sincronizar cuando esté activo.
+- Por defecto, los fragmentos son de hasta 750 caracteres con 100 de solape. El índice se guarda en `data/chromadb` y los hashes en `data/file_hashes.json`, salvo que se configuren otras rutas.
+- En cada `POST /chat`, se calcula el embedding de la pregunta para recuperar los fragmentos más cercanos. No se calcula un embedding de la respuesta ni de cada token generado.
+
+</details>
+
+## Referencia técnica
+
+<details>
+<summary>Arranque, opciones del lanzador y modo manual</summary>
 
 Un solo comando levanta backend y frontend, espera a que ambos respondan y los detiene juntos con `Ctrl+C`:
 
@@ -175,7 +160,10 @@ cd frontend
 npm run dev
 ```
 
-## API
+</details>
+
+<details>
+<summary>API y memoria conversacional</summary>
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
@@ -216,7 +204,10 @@ El backend estima ~3,5 caracteres por token y conserva los turnos más recientes
 
 Si `LLM_HISTORY_TURNS=0`, el frontend sigue enviando la conversación pero el backend descarta todo el historial. La memoria se pierde al recargar la página porque vive en el estado de React, no en el servidor.
 
-## Configuración (`.env`)
+</details>
+
+<details>
+<summary>Variables de configuración (.env)</summary>
 
 | Variable | Por defecto | Descripción |
 | :--- | :--- | :--- |
@@ -237,7 +228,10 @@ Si `LLM_HISTORY_TURNS=0`, el frontend sigue enviando la conversación pero el ba
 
 `lfm3:1.7b` soporta hasta 262 144 tokens de contexto, pero aumentar el contexto consume más VRAM/RAM. Para RAG con historial, empieza con los 16 384 tokens por defecto y ajusta `LLM_NUM_CTX` según tu hardware.
 
-## Pruebas y verificación
+</details>
+
+<details>
+<summary>Pruebas y solución de problemas</summary>
 
 ```powershell
 # Integración: arranca ambos servicios, comprueba que responden y los detiene
@@ -252,9 +246,9 @@ npm run lint
 npm run build
 ```
 
-## Solución de problemas
+### Solución de problemas
 
-- **`el puerto 8000 ya está en uso`:** localiza el proceso con `Get-NetTCPConnection -LocalPort 8000` (o `netstat -ano | findstr :8000`) y ciérralo, o arranca con `--backend-port 8001 --frontend-port 5174`.
+- **El puerto 8000 ya está en uso:** localiza el proceso con `Get-NetTCPConnection -LocalPort 8000` y libera el puerto antes de arrancar la demo. El cliente espera el backend en `127.0.0.1:8000`.
 - **Indicador `offline` en el frontend:** el backend no responde en `127.0.0.1:8000`; revisa la terminal del backend. El frontend reintenta cada 15 s.
 - **Error de conexión con Ollama:** comprueba `ollama list` y que el servicio esté arriba (`http://127.0.0.1:11434`).
 - **El modelo no existe:** descárgalo con `ollama pull lfm3:1.7b` y `ollama pull nomic-embed-text`, o cambia `LLM_MODEL` / `EMBED_MODEL` en `.env`.
@@ -262,4 +256,4 @@ npm run build
 - **El asistente no recuerda el turno anterior:** comprueba que `LLM_HISTORY_TURNS` sea mayor que `0`, que hayas reiniciado el backend tras cambiar `.env` y que no hayas recargado la página. Si `LLM_HISTORY_TOKEN_BUDGET` es muy bajo, el historial puede recortarse por completo.
 - **Reindexar desde cero:** detén los servicios y elimina el directorio `CHROMA_DIR` y el archivo `HASHES_FILE` de la bóveda activa. Al arrancar, se vuelven a generar los embeddings de esa bóveda.
 
-Consulta el [README del frontend](frontend/README.md) para ver sus scripts y el contrato con la API.
+</details>
