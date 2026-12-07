@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Entorno y Secretos
+.env
+.env.*
+!/.env.example
+
+# Bóveda privada e índices locales
+/vault/
+/data/
+
+# IDE y Editor
+.vscode/
+.idea/
+.obsidian/
+
+# Herramienta independiente y recuperación local
+/pdf-a-markdown/
+/.acl-recovery/
+
+# Documentación interna, especificaciones y configuración de agentes
+/docs/
+/spec/
+/specs/
+/.agents/

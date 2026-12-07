@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import 'highlight.js/styles/atom-one-dark.css';
+
+/* Tokens de la bóveda: se exponen como utilidades de Tailwind v4
+   (bg-vault-panel, text-vault-muted, font-mono, ...). */
+@theme {
+  --color-vault-bg: #101012;
+  --color-vault-panel: #161619;
+  --color-vault-card: #1c1c20;
+  --color-vault-border: #27272c;
+  --color-vault-text: #e4e4e7;
+  --color-vault-muted: #8a8a93;
+  --color-vault-accent: #f59e0b;
+  --color-vault-accent-hover: #d97706;
+  --color-vault-success: #10b981;
+  --color-vault-error: #ef4444;
+
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-vault-bg text-vault-text antialiased;
+  }
+
+  /* Scrollbar refinada estilo Obsidian */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #27272c;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3f3f46;
+  }
+}
